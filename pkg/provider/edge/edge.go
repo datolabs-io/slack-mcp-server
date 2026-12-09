@@ -73,27 +73,6 @@ func getSlackBaseDomain() string {
 	return "slack.com"
 }
 
-func NewWithClient(workspaceName string, teamID string, token string, cl *http.Client, opt ...Option) (*Client, error) {
-	if teamID == "" {
-		return nil, ErrNoTeamID
-	}
-	if token == "" {
-		return nil, ErrNoToken
-	}
-	tape, err := os.Create("tape.txt")
-	if err != nil {
-		return nil, err
-	}
-	return &Client{
-		cl:           cl,
-		token:        token,
-		teamID:       teamID,
-		webclientAPI: fmt.Sprintf("https://%s.%s/api/", workspaceName, getSlackBaseDomain()),
-		edgeAPI:      fmt.Sprintf("https://edgeapi.%s/cache/%s/", getSlackBaseDomain(), teamID),
-		tape:         tape,
-	}, nil
-}
-
 func NewWithToken(ctx context.Context, token string, cookies []*http.Cookie) (*Client, error) {
 	if token == "" {
 		return nil, ErrNoToken
