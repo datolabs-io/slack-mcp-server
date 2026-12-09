@@ -1,12 +1,15 @@
 package handler
 
 import (
+	"context"
 	"testing"
 
 	"github.com/gocarina/gocsv"
 	"github.com/korotovsky/slack-mcp-server/pkg/provider/edge"
+	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 )
 
 func TestUnitSavedItemCSVFormat(t *testing.T) {
@@ -162,4 +165,59 @@ func TestUnitSavedListResponseParsing(t *testing.T) {
 
 	second := resp.SavedItems[1]
 	assert.Equal(t, int64(0), second.DateDue)
+}
+
+func TestUnitSavedItemTodoStateCSV(t *testing.T) {
+	items := []SavedItemRow{
+		{ItemID: "C1", Ts: "1.1", State: "in_progress", TodoState: "saved"},
+		{ItemID: "C2", Ts: "2.2", State: "in_progress", TodoState: "to_do"},
+	}
+
+	csvBytes, err := gocsv.MarshalBytes(&items)
+	require.NoError(t, err)
+	csvStr := string(csvBytes)
+
+	assert.Contains(t, csvStr, "DateDue,State,TodoState")
+	assert.Contains(t, csvStr, "in_progress,saved")
+	assert.Contains(t, csvStr, "in_progress,to_do")
+}
+
+func TestUnitSavedListInvalidFilter(t *testing.T) {
+	h := NewSavedHandler(nil, zap.NewNop(), nil)
+	req := mcp.CallToolRequest{}
+	req.Params.Arguments = map[string]any{"filter": "todos"}
+
+	_, err := h.SavedListHandler(context.Background(), req)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "saved_no_due_date")
+}
+
+func TestUnitSavedRemoveRequiresParams(t *testing.T) {
+	h := NewSavedHandler(nil, zap.NewNop(), nil)
+	req := mcp.CallToolRequest{}
+	req.Params.Arguments = map[string]any{"item_id": "C1"}
+
+	_, err := h.SavedRemoveHandler(context.Background(), req)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "required")
+}
+
+func TestUnitSavedPermalink(t *testing.T) {
+	assert.Equal(t, "https://x.slack.com/archives/C1/p1795076904606399",
+		savedPermalink("https://x.slack.com/", "C1", "1795076904.606399", ""))
+	assert.Equal(t, "https://x.slack.com/archives/C1/p1795076904606399?thread_ts=1795072641.996749&cid=C1",
+		savedPermalink("https://x.slack.com", "C1", "1795076904.606399", "1795072641.996749"))
+	assert.Equal(t, "https://x.slack.com/archives/C1/p1795076904606399",
+		savedPermalink("https://x.slack.com/", "C1", "1795076904.606399", "1795076904.606399"))
+	assert.Empty(t, savedPermalink("", "C1", "1.2", ""))
+}
+
+func TestUnitSavedMessageRowCSV(t *testing.T) {
+	rows := []SavedMessageRow{{TodoState: "saved", Message: Message{MsgID: "1.2", Channel: "C1"}}}
+
+	csvBytes, err := gocsv.MarshalBytes(&rows)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(csvBytes), "TodoState,DateDue,MsgID,")
+	assert.Contains(t, string(csvBytes), "saved,,1.2,")
 }
