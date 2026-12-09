@@ -892,3 +892,29 @@ func TestUnitResolveIMChannelID(t *testing.T) {
 		})
 	}
 }
+
+func TestUnitResolveUserName(t *testing.T) {
+	jane := slack.User{ID: "U1", Name: "jane", RealName: "Jane Doe"}
+	impostor := slack.User{ID: "U2", Name: "guest42", RealName: "Guest", Profile: slack.UserProfile{DisplayName: "Jane Doe"}}
+	bob := slack.User{ID: "U3", Name: "bob", RealName: "Bob Smith"}
+	users := &provider.UsersCache{
+		Users:    map[string]slack.User{"U1": jane, "U2": impostor, "U3": bob},
+		UsersInv: map[string]string{"jane": "U1", "guest42": "U2", "bob": "U3"},
+	}
+
+	got, err := resolveUserName(users, "jane")
+	require.NoError(t, err)
+	assert.Equal(t, "U1", got, "an exact username wins")
+
+	got, err = resolveUserName(users, "bob smith")
+	require.NoError(t, err)
+	assert.Equal(t, "U3", got, "a name that fits one user resolves")
+
+	_, err = resolveUserName(users, "Jane Doe")
+	require.Error(t, err, "a display name copied from a colleague must not be guessed")
+	assert.Contains(t, err.Error(), "U1")
+	assert.Contains(t, err.Error(), "U2")
+
+	_, err = resolveUserName(users, "nobody")
+	assert.ErrorContains(t, err, "not found")
+}

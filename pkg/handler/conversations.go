@@ -2221,22 +2221,9 @@ func (ch *ConversationsHandler) paramFormatUser(ctx context.Context, raw string)
 	if strings.HasPrefix(raw, "@") {
 		raw = raw[1:]
 	}
-	uid, ok := users.UsersInv[raw]
-	if !ok {
-		// UsersInv is keyed on the exact username, so a real/display name like
-		// "Mark Liu" or a differently-cased handle 404s. Fall back to a
-		// case-insensitive scan across username, real name, and display name.
-		for _, u := range users.Users {
-			if strings.EqualFold(u.Name, raw) ||
-				strings.EqualFold(u.RealName, raw) ||
-				strings.EqualFold(u.Profile.DisplayName, raw) {
-				uid, ok = u.ID, true
-				break
-			}
-		}
-	}
-	if !ok {
-		return "", fmt.Errorf("user %q not found", raw)
+	uid, err := resolveUserName(users, raw)
+	if err != nil {
+		return "", err
 	}
 	return fmt.Sprintf("<@%s>", uid), nil
 }
@@ -2589,4 +2576,41 @@ func hasImageBlocks(blocks slack.Blocks) bool {
 		}
 	}
 	return false
+}
+
+// resolveUserName finds the user ID for a username, real name or display name.
+// An exact username wins; otherwise the name must fit exactly one user.
+func resolveUserName(users *provider.UsersCache, raw string) (string, error) {
+	uid, ok := users.UsersInv[raw]
+	if !ok {
+		// UsersInv is keyed on the exact username, so a real/display name like
+		// "Mark Liu" or a differently-cased handle 404s. Fall back to a
+		// case-insensitive scan across username, real name, and display name.
+		// Anyone can set their display name to a colleague's name, so a name
+		// that fits more than one user is refused rather than guessed.
+		var matches []slack.User
+		for _, u := range users.Users {
+			if strings.EqualFold(u.Name, raw) ||
+				strings.EqualFold(u.RealName, raw) ||
+				strings.EqualFold(u.Profile.DisplayName, raw) {
+				matches = append(matches, u)
+			}
+		}
+		if len(matches) > 1 {
+			sort.Slice(matches, func(i, j int) bool { return matches[i].ID < matches[j].ID })
+			candidates := make([]string, 0, len(matches))
+			for _, u := range matches {
+				candidates = append(candidates, fmt.Sprintf("%s (@%s, %s)", u.ID, u.Name, u.RealName))
+			}
+			return "", fmt.Errorf("user %q matches several users, pass one of these IDs: %s",
+				raw, strings.Join(candidates, ", "))
+		}
+		if len(matches) == 1 {
+			uid, ok = matches[0].ID, true
+		}
+	}
+	if !ok {
+		return "", fmt.Errorf("user %q not found", raw)
+	}
+	return uid, nil
 }
