@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -32,7 +33,6 @@ const (
 	threadsMaxReplies     = 20
 	threadsDefaultSince   = "30d"
 	threadsSinceUnbounded = "all"
-	threadsRepliesJoin    = " || "
 )
 
 // ThreadRow is one thread of Slack's "Threads" view as returned by conversations_threads.
@@ -366,11 +366,15 @@ func buildThreadRows(ctx context.Context, threads []edge.ThreadView, params *thr
 				replies = replies[len(replies)-params.includeReplies:]
 			}
 			rendered := render(ctx, replies, channelID)
-			parts := make([]string, 0, len(rendered))
+			// A JSON array keeps each reply's text inside its own string, so
+			// a reply cannot pass off part of its text as another author's.
+			parts := make([]threadReply, 0, len(rendered))
 			for _, m := range rendered {
-				parts = append(parts, fmt.Sprintf("%s %s: %s", m.Time, messageAuthor(m), m.Text))
+				parts = append(parts, threadReply{Time: m.Time, Author: messageAuthor(m), Text: m.Text})
 			}
-			row.Replies = strings.Join(parts, threadsRepliesJoin)
+			if b, err := json.Marshal(parts); err == nil {
+				row.Replies = string(b)
+			}
 		}
 
 		rows = append(rows, row)
@@ -379,6 +383,13 @@ func buildThreadRows(ctx context.Context, threads []edge.ThreadView, params *thr
 		rows[len(rows)-1].Cursor = nextCursor
 	}
 	return rows
+}
+
+// threadReply is one entry of the Replies column.
+type threadReply struct {
+	Time   string `json:"time"`
+	Author string `json:"author"`
+	Text   string `json:"text"`
 }
 
 func messageAuthor(m Message) string {

@@ -583,7 +583,7 @@ func NewMCPServer(provider *provider.ApiProvider, logger *zap.Logger, enabledToo
 				mcp.DefaultNumber(20),
 			),
 			mcp.WithNumber("include_replies",
-				mcp.Description("How many replies to include per thread in the Replies column: the unread ones when the thread has unread replies, otherwise the latest ones. Default 3, max 20, 0 to omit reply text."),
+				mcp.Description("How many replies to include per thread in the Replies column, a JSON array of time, author and text: the unread ones when the thread has unread replies, otherwise the latest ones. Default 3, max 20, 0 to omit reply text."),
 				mcp.DefaultNumber(3),
 			),
 			mcp.WithString("cursor",
